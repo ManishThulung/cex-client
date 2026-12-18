@@ -8,14 +8,10 @@ import {
   FieldLabel,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  formatNumber,
-  type OrderType,
-  type PlacedOrder,
-  type Side,
-} from "@/lib/markets";
+import { usePostApi } from "@/hooks/use-api";
+import { formatNumber, type OrderType, type Side } from "@/lib/markets";
 import { cn } from "@/lib/utils";
-import { ISpot } from "@/types/spot";
+import { SpotDetail } from "@/types/spot";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CheckCircle2, Info, Loader2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -45,7 +41,7 @@ function buildSchema(opts: {
   markPrice: number;
   base: number;
   quote: number;
-  pair: ISpot;
+  pair: SpotDetail;
 }) {
   return z
     .object({ price: decimal, stopPrice: decimal, amount: decimal })
@@ -73,7 +69,7 @@ function buildSchema(opts: {
         ctx.addIssue({
           code: "custom",
           path: ["amount"],
-          message: `Enter an amount of ${opts.pair.base_symbol}`,
+          message: `Enter an amount of ${opts.pair.base_asset.symbol}`,
         });
         return;
       }
@@ -84,22 +80,22 @@ function buildSchema(opts: {
         ctx.addIssue({
           code: "custom",
           path: ["amount"],
-          message: `Minimum is ${minAmount} ${opts.pair.base_symbol}`,
+          message: `Minimum is ${minAmount} ${opts.pair.base_asset.symbol}`,
         });
         return;
       }
-      if (opts.side === "buy" && price > 0 && amount * price > opts.quote) {
+      if (opts.side === "Buy" && price > 0 && amount * price > opts.quote) {
         ctx.addIssue({
           code: "custom",
           path: ["amount"],
-          message: `Insufficient ${opts.pair.quote_symbol} balance`,
+          message: `Insufficient ${opts.pair.quote_asset.symbol} balance`,
         });
       }
-      if (opts.side === "sell" && amount > opts.base) {
+      if (opts.side === "Sell" && amount > opts.base) {
         ctx.addIssue({
           code: "custom",
           path: ["amount"],
-          message: `Insufficient ${opts.pair.base_symbol} balance`,
+          message: `Insufficient ${opts.pair.base_asset.symbol} balance`,
         });
       }
     });
@@ -112,19 +108,21 @@ export function OrderForm({
   markPrice,
   balances,
   pickedPrice,
-  onPlace,
+  // onPlace,
 }: {
-  pair: ISpot;
+  pair: SpotDetail;
   markPrice: number;
   balances: { base: number; quote: number };
   pickedPrice: { value: number; id: number } | null;
-  onPlace: (
-    order: Omit<PlacedOrder, "id" | "time" | "status" | "filled">,
-  ) => void;
+  // onPlace: (
+  //   order: Omit<PlacedOrder, "id" | "time" | "status" | "filled">,
+  // ) => void;
 }) {
-  const [side, setSide] = useState<Side>("buy");
+  const [side, setSide] = useState<Side>("Buy");
   const [type, setType] = useState<OrderType>("limit");
   const [confirmation, setConfirmation] = useState<string | null>(null);
+
+  const auth = usePostApi<any>("/api/v1/orders");
 
   const schema = useMemo(
     () =>
@@ -165,7 +163,7 @@ export function OrderForm({
     });
     // Reset only when the market changes, not on every price tick.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pair.base_symbol]);
+  }, [pair.base_asset.symbol]);
 
   useEffect(() => {
     if (!pickedPrice) return;
@@ -180,13 +178,14 @@ export function OrderForm({
   const amount = toNumber(amountValue);
   const total = effectivePrice > 0 && amount > 0 ? effectivePrice * amount : 0;
   const fee = total * FEE_RATE;
-  const available = side === "buy" ? balances.quote : balances.base;
-  const availableAsset = side === "buy" ? pair.quote_symbol : pair.base_symbol;
+  const available = side === "Buy" ? balances.quote : balances.base;
+  const availableAsset =
+    side === "Buy" ? pair.quote_asset.symbol : pair.base_asset.symbol;
 
   function applyPercent(pct: number) {
     const ref = effectivePrice > 0 ? effectivePrice : markPrice;
     const raw =
-      side === "buy"
+      side === "Buy"
         ? (balances.quote * (pct / 100)) / ref
         : balances.base * (pct / 100);
     // const factor = 10 ** pair.amountPrecision;
@@ -197,26 +196,36 @@ export function OrderForm({
     });
   }
 
+  // todo: create order continue
   async function onSubmit(values: OrderValues) {
-    await new Promise((r) => setTimeout(r, 650));
-    const price = type === "market" ? markPrice : toNumber(values.price);
     const amt = toNumber(values.amount);
-    onPlace({
-      pair: `${pair.base_symbol}/${pair.quote_symbol}`,
-      side,
-      type,
-      price,
-      stopPrice: type === "stop" ? toNumber(values.stopPrice) : undefined,
-      amount: amt,
-    });
-    setConfirmation(
-      `${type === "market" ? "Filled" : "Placed"}: ${side === "buy" ? "Buy" : "Sell"} ${formatNumber(amt, 2)} ${pair.base_symbol}`,
-    );
-    form.reset({ price: values.price, stopPrice: "", amount: "" });
-    setTimeout(() => setConfirmation(null), 2600);
+
+    try {
+      await auth.mutateAsync({
+        volume: amt,
+        price: values.price,
+        side,
+        symbol: pair.symbol,
+      });
+      setConfirmation(
+        `${type === "market" ? "Filled" : "Placed"}: ${side === "Buy" ? "Buy" : "Sell"} ${formatNumber(amt, 2)} ${pair.base_asset.symbol}`,
+      );
+      form.reset({ price: values.price, stopPrice: "", amount: "" });
+    } catch (error) {
+      console.error("order create failed:", error);
+    }
+
+    // onPlace({
+    //   pair: `${pair.base_asset.symbol}/${pair.quote_asset.symbol}`,
+    //   side,
+    //   type,
+    //   price,
+    //   stopPrice: type === "stop" ? toNumber(values.stopPrice) : undefined,
+    //   amount: amt,
+    // });
   }
 
-  const isBuy = side === "buy";
+  const isBuy = side === "Buy";
   const fieldClass = "h-11 bg-background pr-16 font-mono";
 
   return (
@@ -233,7 +242,7 @@ export function OrderForm({
         aria-label="Order side"
         className="grid grid-cols-2 gap-1 p-3 pb-0"
       >
-        {(["buy", "sell"] as const).map((s) => (
+        {(["Buy", "Sell"] as const).map((s) => (
           <button
             key={s}
             type="button"
@@ -246,7 +255,7 @@ export function OrderForm({
             className={cn(
               "relative h-10 rounded-lg text-sm font-medium transition-colors",
               side === s
-                ? s === "buy"
+                ? s === "Buy"
                   ? "text-background"
                   : "text-background"
                 : "text-muted-foreground hover:text-foreground",
@@ -257,15 +266,15 @@ export function OrderForm({
                 layoutId="side-pill"
                 className={cn(
                   "absolute inset-0 rounded-lg",
-                  s === "buy" ? "bg-up" : "bg-down",
+                  s === "Buy" ? "bg-up" : "bg-down",
                 )}
                 transition={{ type: "spring", stiffness: 420, damping: 34 }}
               />
             )}
             <span className="relative">
-              {s === "buy"
-                ? `Buy ${pair.base_symbol}`
-                : `Sell ${pair.base_symbol}`}
+              {s === "Buy"
+                ? `Buy ${pair.base_asset.symbol}`
+                : `Sell ${pair.base_asset.symbol}`}
             </span>
           </button>
         ))}
@@ -312,8 +321,8 @@ export function OrderForm({
         <div className="flex items-center justify-between text-xs">
           <span className="text-muted-foreground">Available</span>
           <span className="font-mono">
-            {/* {formatNumber(available, side === "buy" ? 2 : pair.amountPrecision)}{" "} */}
-            {formatNumber(available, side === "buy" ? 2 : 2)} {availableAsset}
+            {/* {formatNumber(available, side === "Buy" ? 2 : pair.amountPrecision)}{" "} */}
+            {formatNumber(available, side === "Buy" ? 2 : 2)} {availableAsset}
           </span>
         </div>
 
@@ -345,7 +354,7 @@ export function OrderForm({
                           aria-invalid={fieldState.invalid}
                           className={fieldClass}
                         />
-                        <Unit>{pair.quote_symbol}</Unit>
+                        <Unit>{pair.quote_asset.symbol}</Unit>
                       </div>
                       {fieldState.invalid && (
                         <FieldError errors={[fieldState.error]} />
@@ -384,7 +393,7 @@ export function OrderForm({
                       className={fieldClass}
                     />
                   )}
-                  <Unit>{pair.quote_symbol}</Unit>
+                  <Unit>{pair.quote_asset.symbol}</Unit>
                 </div>
                 {fieldState.invalid && type !== "market" && (
                   <FieldError errors={[fieldState.error]} />
@@ -409,7 +418,7 @@ export function OrderForm({
                     aria-invalid={fieldState.invalid}
                     className={fieldClass}
                   />
-                  <Unit>{pair.base_symbol}</Unit>
+                  <Unit>{pair.base_asset.symbol}</Unit>
                 </div>
                 <div
                   className="grid grid-cols-4 gap-1.5"
@@ -439,7 +448,7 @@ export function OrderForm({
           <div className="flex justify-between">
             <dt className="text-muted-foreground">Total</dt>
             <dd className="font-mono">
-              {formatNumber(total, 2)} {pair.quote_symbol}
+              {formatNumber(total, 2)} {pair.quote_asset.symbol}
             </dd>
           </div>
           <div className="flex justify-between">
@@ -449,7 +458,7 @@ export function OrderForm({
               <span className="sr-only">0.1% taker fee</span>
             </dt>
             <dd className="font-mono">
-              {formatNumber(fee, 2)} {pair.quote_symbol}
+              {formatNumber(fee, 2)} {pair.quote_asset.symbol}
             </dd>
           </div>
         </dl>
@@ -467,7 +476,7 @@ export function OrderForm({
               <Loader2 className="size-4 animate-spin" /> Placing order
             </>
           ) : (
-            `${isBuy ? "Buy" : "Sell"} ${pair.base_symbol}`
+            `${isBuy ? "Buy" : "Sell"} ${pair.base_asset.symbol}`
           )}
         </button>
 

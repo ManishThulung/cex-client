@@ -9,3 +9,21 @@ export interface ISpot {
   created_at: string;
   updated_at: string;
 }
+
+export interface Asset {
+  id: number;
+  symbol: string;
+  decimals: number;
+}
+
+export interface SpotDetail {
+  id: string;
+  name: string;
+  symbol: string;
+  image_url: string;
+  base_asset: Asset;
+  quote_asset: Asset;
+  is_visible: boolean;
+  created_at: string;
+  updated_at: string;
+}

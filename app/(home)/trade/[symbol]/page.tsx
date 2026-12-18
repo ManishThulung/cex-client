@@ -19,7 +19,7 @@ async function TradePage({ params }: { params: Promise<{ symbol: string }> }) {
   const { symbol } = await params;
   const { data } = await getSpotBySymbol(symbol);
   const { data: spots } = await getSpots();
-
+  console.log(data, "dddd");
   return <TradeTerminal data={data} spots={spots} />;
 }
 

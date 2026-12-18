@@ -4,15 +4,15 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Field,
-  FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { usePostApi } from "@/hooks/use-api";
 import { cn } from "@/lib/utils";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CheckCircle2, Eye, EyeOff, Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
@@ -27,10 +27,7 @@ const registerSchema = z
       .regex(/[A-Z]/, "Include an uppercase letter")
       .regex(/[0-9]/, "Include a number"),
     confirmPassword: z.string().min(1, "Please confirm your password"),
-    referral: z
-      .string()
-      .max(16, "Referral codes are up to 16 characters")
-      .optional(),
+    name: z.string().max(50, "Referral codes are up to 50 characters"),
     terms: z
       .boolean()
       .refine((v) => v, "You must accept the terms to continue"),
@@ -55,8 +52,13 @@ const STRENGTH = ["Too weak", "Weak", "Fair", "Good", "Strong"];
 
 export function RegisterForm({ defaultEmail }: { defaultEmail: string }) {
   const [showPassword, setShowPassword] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
   const router = useRouter();
+
+  const auth = usePostApi<any>("/api/v1/auth/signup", {
+    onSuccess: () => {
+      router.push("/dashboard");
+    },
+  });
 
   const form = useForm<RegisterValues>({
     resolver: zodResolver(registerSchema),
@@ -64,23 +66,48 @@ export function RegisterForm({ defaultEmail }: { defaultEmail: string }) {
       email: defaultEmail,
       password: "",
       confirmPassword: "",
-      referral: "",
-      terms: false,
     },
   });
 
   const password = useWatch({ control: form.control, name: "password" });
   const score = passwordScore(password ?? "");
 
-  async function onSubmit() {
-    await new Promise((r) => setTimeout(r, 800));
-    setSubmitted(true);
-    setTimeout(() => router.push("/dashboard"), 900);
+  async function onSubmit(values: RegisterValues) {
+    try {
+      await auth.mutateAsync({
+        email: values.email,
+        password: values.password,
+        name: values.name,
+      });
+    } catch (error) {
+      console.error("Login failed:", error);
+    }
   }
 
   return (
     <form onSubmit={form.handleSubmit(onSubmit)} noValidate>
       <FieldGroup>
+        <Controller
+          name="name"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <Field data-invalid={fieldState.invalid}>
+              <FieldLabel htmlFor="name">Name</FieldLabel>
+              <Input
+                {...field}
+                id="name"
+                placeholder="Jane Doe"
+                aria-invalid={fieldState.invalid}
+                className="h-11 bg-card font-mono uppercase"
+              />
+              {/* <FieldDescription>
+                Get up to $100 in trading credits.
+              </FieldDescription> */}
+              {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+            </Field>
+          )}
+        />
+
         <Controller
           name="email"
           control={form.control}
@@ -181,32 +208,6 @@ export function RegisterForm({ defaultEmail }: { defaultEmail: string }) {
         />
 
         <Controller
-          name="referral"
-          control={form.control}
-          render={({ field, fieldState }) => (
-            <Field data-invalid={fieldState.invalid}>
-              <FieldLabel htmlFor="register-referral">
-                Referral code{" "}
-                <span className="font-normal text-muted-foreground">
-                  (optional)
-                </span>
-              </FieldLabel>
-              <Input
-                {...field}
-                id="register-referral"
-                placeholder="HALCYON100"
-                aria-invalid={fieldState.invalid}
-                className="h-11 bg-card font-mono uppercase"
-              />
-              <FieldDescription>
-                Get up to $100 in trading credits.
-              </FieldDescription>
-              {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-            </Field>
-          )}
-        />
-
-        <Controller
           name="terms"
           control={form.control}
           render={({ field, fieldState }) => (
@@ -242,17 +243,6 @@ export function RegisterForm({ defaultEmail }: { defaultEmail: string }) {
           ) : null}
           {form.formState.isSubmitting ? "Creating account…" : "Create account"}
         </Button>
-
-        {submitted && (
-          <p
-            role="status"
-            className="flex items-start gap-2 rounded-lg border border-border bg-card p-3 text-sm text-muted-foreground"
-          >
-            <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-up" />
-            Details look good. Connect an auth backend to finish creating
-            accounts.
-          </p>
-        )}
       </FieldGroup>
     </form>
   );

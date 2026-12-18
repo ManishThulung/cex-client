@@ -62,7 +62,7 @@ export const INITIAL_BALANCES: Record<string, number> = {
   XRP: 2100,
 };
 
-export type Side = "buy" | "sell";
+export type Side = "Buy" | "Sell";
 export type OrderType = "limit" | "market" | "stop";
 
 export type PlacedOrder = {

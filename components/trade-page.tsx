@@ -19,7 +19,7 @@ import {
   type PlacedOrder,
 } from "@/lib/markets";
 import { cn } from "@/lib/utils";
-import { ISpot } from "@/types/spot";
+import { SpotDetail } from "@/types/spot";
 import { ChevronDown, Star, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
@@ -96,7 +96,7 @@ function makeTrades(pair: Pair, seed: number): Trade[] {
   });
 }
 
-function makeBook(mid: number, pair: ISpot, tick: number) {
+function makeBook(mid: number, pair: SpotDetail, tick: number) {
   const rand = seeded(Math.floor(mid * 1000) + tick);
   const step = mid * 0.00004;
   const scale = 200 / Math.max(mid, 1);
@@ -158,8 +158,8 @@ export function TradeTerminal({
   data,
   spots,
 }: {
-  data: ISpot;
-  spots: ISpot[];
+  data: SpotDetail;
+  spots: SpotDetail[];
 }) {
   const [pairMenuOpen, setPairMenuOpen] = useState(false);
   const [interval, setIntervalLabel] = useState("1H");
@@ -175,7 +175,7 @@ export function TradeTerminal({
     {
       id: "seed-1",
       pair: "BTC/USDT",
-      side: "buy",
+      side: "Buy",
       type: "limit",
       price: 96500,
       amount: 0.05,
@@ -186,7 +186,7 @@ export function TradeTerminal({
     {
       id: "seed-2",
       pair: "ETH/USDT",
-      side: "sell",
+      side: "Sell",
       type: "limit",
       price: 4100,
       amount: 1.2,
@@ -199,7 +199,7 @@ export function TradeTerminal({
     {
       id: "h-1",
       pair: "SOL/USDT",
-      side: "buy",
+      side: "Buy",
       type: "market",
       price: 198.4,
       amount: 40,
@@ -273,7 +273,7 @@ export function TradeTerminal({
   const dayChange = 33;
   const high24 = Math.max(...candles.slice(-24).map((c) => c.high));
   const low24 = Math.min(...candles.slice(-24).map((c) => c.low));
-  const pairLabel = `${data.base_symbol}/${data.quote_symbol}`;
+  const pairLabel = `${data.base_asset.symbol}/${data.quote_asset.symbol}`;
 
   function placeOrder(
     o: Omit<PlacedOrder, "id" | "time" | "status" | "filled">,
@@ -298,14 +298,14 @@ export function TradeTerminal({
     if (o.type === "market") {
       setBalances((b) => ({
         ...b,
-        [base]: b[base] + (o.side === "buy" ? o.amount : -o.amount),
-        [quote]: b[quote] + (o.side === "buy" ? -cost * 1.001 : cost * 0.999),
+        [base]: b[base] + (o.side === "Buy" ? o.amount : -o.amount),
+        [quote]: b[quote] + (o.side === "Buy" ? -cost * 1.001 : cost * 0.999),
       }));
       setHistory((h) => [{ ...order, filled: 100, status: "Filled" }, ...h]);
     } else {
       setBalances((b) => ({
         ...b,
-        ...(o.side === "buy"
+        ...(o.side === "Buy"
           ? { [quote]: b[quote] - cost }
           : { [base]: b[base] - o.amount }),
       }));
@@ -318,7 +318,7 @@ export function TradeTerminal({
     const remaining = order.amount * (1 - order.filled / 100);
     setBalances((b) => ({
       ...b,
-      ...(order.side === "buy"
+      ...(order.side === "Buy"
         ? { [quote]: b[quote] + remaining * order.price }
         : { [base]: b[base] + remaining }),
     }));
@@ -361,7 +361,7 @@ export function TradeTerminal({
             className="flex items-center gap-2.5 rounded-lg py-1 pr-2 text-left transition-colors hover:bg-muted/50"
           >
             <span className="flex size-9 items-center justify-center rounded-full bg-muted font-mono text-[10px] font-semibold">
-              {data.base_symbol}
+              {data.base_asset.symbol}
             </span>
             <span>
               <span className="flex items-center gap-1 font-semibold">
@@ -389,20 +389,22 @@ export function TradeTerminal({
                     {/* <button
                       type="button"
                       role="option"
-                      aria-selected={p.base_symbol === data.base_symbol}
+                      aria-selected={p.base_asset.symbol === data.base_asset.symbol}
                       // onClick={() => selectPair(p)}
                       className={cn(
                         "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-muted",
-                        // p.base_symbol === data.base_symbol && "bg-muted",
+                        // p.base_asset.symbol === data.base_asset.symbol && "bg-muted",
                       )}
                     > */}
                     <Link
                       href={`/trade/${p.symbol}`}
-                      aria-selected={p.base_symbol === data.base_symbol}
+                      aria-selected={
+                        p.base_asset.symbol === data.base_asset.symbol
+                      }
                       // onClick={() => selectPair(p)}
                       className={cn(
                         "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-muted",
-                        // p.base_symbol === data.base_symbol && "bg-muted",
+                        // p.base_asset.symbol === data.base_asset.symbol && "bg-muted",
                       )}
                     >
                       <Star
@@ -410,7 +412,7 @@ export function TradeTerminal({
                         aria-hidden="true"
                       />
                       <span className="font-medium">
-                        {p.base_symbol}/{p.quote_symbol}
+                        {p.base_asset.symbol}/{p.quote_asset.symbol}
                       </span>
                       <span className="ml-auto font-mono text-xs">
                         {/* {formatNumber(p.price, p.pricePrecision)} */}
@@ -543,8 +545,8 @@ export function TradeTerminal({
             <span className="text-xs text-muted-foreground">Tap a price</span>
           </div>
           <div className="grid grid-cols-2 px-4 pt-2 text-[11px] text-muted-foreground">
-            <span>Price ({data.quote_symbol})</span>
-            <span className="text-right">Size ({data.base_symbol})</span>
+            <span>Price ({data.quote_asset.symbol})</span>
+            <span className="text-right">Size ({data.base_asset.symbol})</span>
           </div>
           <ul className="flex flex-col px-2 pt-1">
             {book.asks.map((a) => (
@@ -601,11 +603,11 @@ export function TradeTerminal({
             pair={data}
             markPrice={price}
             balances={{
-              base: balances[data.base_symbol],
-              quote: balances[data.quote_symbol],
+              base: balances[data.base_asset.symbol],
+              quote: balances[data.quote_asset.symbol],
             }}
             pickedPrice={pickedPrice}
-            onPlace={placeOrder}
+            // onPlace={placeOrder}
           />
 
           <section
@@ -715,10 +717,10 @@ export function TradeTerminal({
                           </TableCell>
                           <TableCell
                             className={
-                              o.side === "buy" ? "text-up" : "text-down"
+                              o.side === "Buy" ? "text-up" : "text-down"
                             }
                           >
-                            {o.side === "buy" ? "Buy" : "Sell"}
+                            {o.side === "Buy" ? "Buy" : "Sell"}
                           </TableCell>
                           <TableCell className="text-right font-mono">
                             {formatNumber(o.price, o.price < 10 ? 4 : 2)}
@@ -774,9 +776,9 @@ export function TradeTerminal({
                         {o.pair}
                       </TableCell>
                       <TableCell
-                        className={o.side === "buy" ? "text-up" : "text-down"}
+                        className={o.side === "Buy" ? "text-up" : "text-down"}
                       >
-                        {o.side === "buy" ? "Buy" : "Sell"}
+                        {o.side === "Buy" ? "Buy" : "Sell"}
                       </TableCell>
                       <TableCell className="text-right font-mono">
                         {formatNumber(o.price, o.price < 10 ? 4 : 2)}
@@ -844,7 +846,7 @@ function BookRow({
   price: number;
   size: number;
   max: number;
-  pair: ISpot;
+  pair: SpotDetail;
   onPick: (price: number) => void;
 }) {
   return (
